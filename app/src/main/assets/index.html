@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tiền Theo Giây</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --accent: #10b981;
+    --danger: #ef4444;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 80px; }
+  .header { display: flex; background: var(--card); border-bottom: 1px solid #334155; position: sticky; top: 0; z-index: 10; }
+  .tab-btn { flex: 1; padding: 14px; border: none; background: transparent; color: var(--muted); font-size: 15px; font-weight: 600; cursor: pointer; }
+  .tab-btn.active { color: var(--accent); border-bottom: 3px solid var(--accent); }
+  .container { padding: 16px; max-width: 500px; margin: 0 auto; }
+  .card { background: var(--card); border-radius: 16px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: var(--text); font-size: 16px; margin-bottom: 12px; outline: none; }
+  input:focus { border-color: var(--accent); }
+  .money-big { font-size: 32px; font-weight: 800; color: var(--accent); text-align: center; margin: 12px 0; font-variant-numeric: tabular-nums; word-break: break-all; }
+  .rate-info { text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  .btn { width: 100%; padding: 12px; border: none; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; color: #fff; }
+  .btn-primary { background: var(--accent); }
+  .btn-danger { background: var(--danger); }
+  .row { display: flex; gap: 10px; }
+  .hidden { display: none; }
+  .history-item { background: #0f172a; border-radius: 10px; padding: 12px; margin-bottom: 10px; border-left: 4px solid var(--accent); }
+  .history-date { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .history-val { font-size: 18px; font-weight: 700; color: var(--accent); }
+  .tx-list { font-size: 13px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #334155; }
+  .tx-in { color: #34d399; }
+  .tx-out { color: #f87171; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <button class="tab-btn active" onclick="switchTab('main')">Trang Chính</button>
+  <button class="tab-btn" onclick="switchTab('history')">Lịch Sử</button>
+</div>
+
+<div class="container">
+  <!-- TAB CHÍNH -->
+  <div id="tab-main">
+    <div class="card">
+      <label>Nhập tiền lương tháng (VNĐ):</label>
+      <input type="number" id="salaryInput" placeholder="Ví dụ: 15000000">
+      <button class="btn btn-primary" onclick="saveSalary()">Bắt đầu / Cập nhật lương</button>
+    </div>
+
+    <div class="card">
+      <div class="rate-info" id="rateText">Tốc độ: 0 đ / giây</div>
+      <div class="money-big" id="liveBalance">0 đ</div>
+      <div class="rate-info" id="todaySummary">Hôm nay: Chưa có giao dịch phụ</div>
+    </div>
+
+    <div class="card">
+      <label>Số tiền khác (được tặng / thu nhập ngoài):</label>
+      <input type="number" id="addAmount" placeholder="Số tiền cộng thêm">
+      <input type="text" id="addNote" placeholder="Ghi chú (không bắt buộc)">
+      <button class="btn btn-primary" onclick="addTransaction('in')">+ Cộng trực tiếp vào gốc</button>
+    </div>
+
+    <div class="card">
+      <label>Số tiền rút ra / chi tiêu:</label>
+      <input type="number" id="subAmount" placeholder="Số tiền rút ra">
+      <input type="text" id="subNote" placeholder="Ghi chú (không bắt buộc)">
+      <button class="btn btn-danger" onclick="addTransaction('out')">- Trừ khỏi tiền gốc</button>
+    </div>
+  </div>
+
+  <!-- TAB LỊCH SỬ -->
+  <div id="tab-history" class="hidden">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="margin:0;">Tổng kết cuối ngày</h3>
+        <button class="btn btn-primary" style="width:auto; padding:6px 12px; font-size:12px;" onclick="closeDayManual()">Chốt sổ ngay</button>
+      </div>
+      <div id="historyList">Chưa có dữ liệu lưu trữ.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY = 'salary_ticker_v1';
+  let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+    monthlySalary: 0,
+    baseBalance: 0,
+    lastTickTime: Date.now(),
+    todayKey: getTodayKey(),
+    todayEarnedSalary: 0,
+    todayTx: [],
+    history: []
+  };
+
+  function getTodayKey(d = new Date()) {
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
+
+  function formatFullDateTime(d = new Date()) {
+    const pad = n => String(n).padStart(2,'0');
+    return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function getDaysInCurrentMonth() {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  }
+
+  function getPerSecondRate() {
+    if (!state.monthlySalary || state.monthlySalary <= 0) return 0;
+    const days = getDaysInCurrentMonth();
+    return state.monthlySalary / days / 24 / 60 / 60;
+  }
+
+  function formatVND(num) {
+    return num.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' đ';
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function saveSalary() {
+    const val = parseFloat(document.getElementById('salaryInput').value);
+    if (isNaN(val) || val < 0) return;
+    catchUpEarnings();
+    state.monthlySalary = val;
+    saveState();
+    updateUI();
+  }
+
+  function addTransaction(type) {
+    catchUpEarnings();
+    const amountId = type === 'in' ? 'addAmount' : 'subAmount';
+    const noteId = type === 'in' ? 'addNote' : 'subNote';
+    const amt = parseFloat(document.getElementById(amountId).value);
+    const note = document.getElementById(noteId).value.trim() || (type === 'in' ? 'Thu nhập khác' : 'Rút tiền');
+    if (isNaN(amt) || amt <= 0) return;
+
+    if (type === 'in') {
+      state.baseBalance += amt;
+    } else {
+      state.baseBalance -= amt;
+    }
+
+    state.todayTx.push({
+      type,
+      amount: amt,
+      note,
+      time: formatFullDateTime()
+    });
+
+    document.getElementById(amountId).value = '';
+    document.getElementById(noteId).value = '';
+    saveState();
+    updateUI();
+  }
+
+  function closeDay(reasonLabel = 'Tự động 23:59') {
+    catchUpEarnings();
+    const totalIn = state.todayTx.filter(t => t.type === 'in').reduce((s, t) => s + t.amount, 0);
+    const totalOut = state.todayTx.filter(t => t.type === 'out').reduce((s, t) => s + t.amount, 0);
+    const netToday = state.todayEarnedSalary + totalIn - totalOut;
+
+    state.history.unshift({
+      timestamp: formatFullDateTime(),
+      label: reasonLabel,
+      salaryEarned: state.todayEarnedSalary,
+      totalIn,
+      totalOut,
+      netToday,
+      tx: [...state.todayTx]
+    });
+
+    state.todayKey = getTodayKey();
+    state.todayEarnedSalary = 0;
+    state.todayTx = [];
+    saveState();
+    renderHistory();
+    updateUI();
+  }
+
+  function closeDayManual() {
+    closeDay('Chốt thủ công');
+  }
+
+  function catchUpEarnings() {
+    const now = Date.now();
+    const elapsedSec = Math.max(0, (now - state.lastTickTime) / 1000);
+    const rate = getPerSecondRate();
+    const earned = elapsedSec * rate;
+
+    state.baseBalance += earned;
+    state.todayEarnedSalary += earned;
+    state.lastTickTime = now;
+  }
+
+  function checkAutoCloseDay() {
+    const now = new Date();
+    const currentKey = getTodayKey(now);
+    // Nếu sang ngày mới hoặc đúng 23:59 và chưa chốt hôm nay
+    if (currentKey !== state.todayKey) {
+      closeDay('Chốt qua ngày mới');
+    } else if (now.getHours() === 23 && now.getMinutes() === 59 && !state.closedAt2359) {
+      state.closedAt2359 = currentKey;
+      closeDay('Tự động 23:59');
+    }
+    if (state.closedAt2359 && state.closedAt2359 !== currentKey) {
+      state.closedAt2359 = null;
+    }
+  }
+
+  function updateUI() {
+    const rate = getPerSecondRate();
+    document.getElementById('rateText').innerText =
+      `Tốc độ: ${formatVND(rate)} / giây (${getDaysInCurrentMonth()} ngày/tháng)`;
+    document.getElementById('liveBalance').innerText = formatVND(state.baseBalance);
+
+    const totalIn = state.todayTx.filter(t => t.type === 'in').reduce((s, t) => s + t.amount, 0);
+    const totalOut = state.todayTx.filter(t => t.type === 'out').reduce((s, t) => s + t.amount, 0);
+    document.getElementById('todaySummary').innerText =
+      `Hôm nay: +${totalIn.toLocaleString('vi-VN')} đ | -${totalOut.toLocaleString('vi-VN')} đ`;
+  }
+
+  function renderHistory() {
+    const box = document.getElementById('historyList');
+    if (!state.history.length) {
+      box.innerHTML = '<div style="color:#94a3b8; font-size:14px;">Chưa có dữ liệu lưu trữ.</div>';
+      return;
+    }
+    box.innerHTML = state.history.map(item => `
+      <div class="history-item">
+        <div class="history-date">${item.timestamp} (${item.label})</div>
+        <div class="history-val">Tổng kết: ${formatVND(item.netToday)}</div>
+        <div style="font-size:13px; color:#cbd5e1; margin-top:4px;">
+          Lương nhảy số: ${formatVND(item.salaryEarned)}
+        </div>
+        <div class="tx-list">
+          ${item.tx.length === 0 ? '<div style="color:#64748b;">Không có khoản thu/chi phụ.</div>' :
+            item.tx.map(t => `
+              <div class="${t.type === 'in' ? 'tx-in' : 'tx-out'}">
+                [${t.time}] ${t.type === 'in' ? '+' : '-'}${t.amount.toLocaleString('vi-VN')} đ - ${t.note}
+              </div>
+            `).join('')
+          }
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function switchTab(tab) {
+    document.getElementById('tab-main').classList.toggle('hidden', tab !== 'main');
+    document.getElementById('tab-history').classList.toggle('hidden', tab !== 'history');
+    document.querySelectorAll('.tab-btn').forEach((b, i) => {
+      b.classList.toggle('active', (tab === 'main' && i === 0) || (tab === 'history' && i === 1));
+    });
+    if (tab === 'history') renderHistory();
+  }
+
+  // Khởi tạo ban đầu
+  if (state.monthlySalary > 0) {
+    document.getElementById('salaryInput').value = state.monthlySalary;
+  }
+  catchUpEarnings();
+  updateUI();
+  renderHistory();
+
+  // Cập nhật mỗi 1 giây
+  setInterval(() => {
+    checkAutoCloseDay();
+    catchUpEarnings();
+    updateUI();
+    saveState();
+  }, 1000);
+</script>
+</body>
+</html>
