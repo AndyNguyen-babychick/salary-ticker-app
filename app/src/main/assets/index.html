@@ -28,6 +28,7 @@
   input:focus { border-color: var(--accent); }
   .money-big { font-size: 32px; font-weight: 800; color: var(--accent); text-align: center; margin: 12px 0; font-variant-numeric: tabular-nums; word-break: break-all; }
   .rate-info { text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .clock-info { text-align: center; font-size: 14px; font-weight: 600; color: #e2e8f0; margin-top: 4px; font-variant-numeric: tabular-nums; }
   .prorate-box { background: #0f172a; border-left: 3px solid var(--warn); padding: 10px 12px; border-radius: 8px; font-size: 13px; color: #fde68a; margin-bottom: 12px; line-height: 1.5; }
   .stat-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px dashed #334155; font-size: 14px; font-variant-numeric: tabular-nums; }
   .stat-row:last-child { border-bottom: none; }
@@ -38,8 +39,9 @@
   .btn-primary { background: var(--accent); }
   .btn-warn { background: var(--warn); color: #0f172a; }
   .btn-danger { background: var(--danger); }
+  .btn-secondary { background: #334155; color: #f8fafc; }
   .btn-sm { width: auto; padding: 6px 10px; font-size: 12px; border-radius: 8px; }
-  .hidden { display: none; }
+  .hidden { display: none !important; }
   .history-item { background: #0f172a; border-radius: 10px; padding: 12px; margin-bottom: 10px; border-left: 4px solid var(--accent); }
   .history-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
   .history-date { font-size: 12px; color: var(--muted); }
@@ -47,6 +49,13 @@
   .tx-list { font-size: 13px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #334155; }
   .tx-in { color: #34d399; }
   .tx-out { color: #f87171; }
+  /* Modal xác nhận */
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 100; }
+  .modal-box { background: var(--card); border: 1px solid #334155; border-radius: 16px; padding: 20px; width: 100%; max-width: 340px; text-align: center; }
+  .modal-title { font-size: 17px; font-weight: 700; margin-bottom: 8px; color: #f8fafc; }
+  .modal-desc { font-size: 14px; color: #cbd5e1; margin-bottom: 18px; line-height: 1.5; }
+  .modal-actions { display: flex; gap: 10px; }
+  .update-status { font-size: 12px; color: var(--muted); text-align: center; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -72,6 +81,7 @@
       <div class="rate-info" id="rateText">Tốc độ: 0,00 đ / giây</div>
       <div class="money-big" id="liveBalance">0,00 đ</div>
       <div class="rate-info" id="todaySummary">Hôm nay: +0 đ | -0 đ</div>
+      <div class="clock-info" id="liveClock">--/--/---- --:--</div>
     </div>
 
     <!-- Bộ đếm dồn tầng & reset về 0 -->
@@ -141,6 +151,15 @@
       <div id="prorateInfo" class="prorate-box hidden"></div>
       <button class="btn btn-primary" onclick="saveSalary()">Bắt đầu / Cập nhật lương</button>
     </div>
+
+    <!-- Kiểm tra cập nhật online -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+        <span style="font-size:13px; color:#cbd5e1;">Phiên bản hiện tại: <b id="appVerLabel">1.0</b></span>
+        <button class="btn btn-secondary btn-sm" onclick="checkForUpdate(true)">Kiểm tra cập nhật</button>
+      </div>
+      <div class="update-status" id="updateStatus">Chưa kiểm tra bản mới.</div>
+    </div>
   </div>
 
   <!-- TAB LỊCH SỬ -->
@@ -150,7 +169,7 @@
         <h3 style="margin:0; font-size:17px;">Tổng kết cuối ngày</h3>
         <div style="display:flex; gap:6px;">
           <button class="btn btn-primary btn-sm" onclick="closeDayManual()">Chốt sổ ngay</button>
-          <button class="btn btn-danger btn-sm" onclick="clearAllHistory()">Xóa tất cả</button>
+          <button class="btn btn-danger btn-sm" onclick="openConfirmClearAll()">Xóa tất cả</button>
         </div>
       </div>
       <div id="historyList">Chưa có dữ liệu lưu trữ.</div>
@@ -158,13 +177,41 @@
   </div>
 </div>
 
+<!-- Hộp thoại xác nhận Xóa tất cả -->
+<div id="confirmModal" class="modal-backdrop hidden">
+  <div class="modal-box">
+    <div class="modal-title">Xác nhận xóa tất cả?</div>
+    <div class="modal-desc">Toàn bộ lịch sử chốt sổ sẽ bị xóa vĩnh viễn và không thể khôi phục.</div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeConfirmModal()">Hủy</button>
+      <button class="btn btn-danger" onclick="confirmClearAll()">Xóa hết</button>
+    </div>
+  </div>
+</div>
+
+<!-- Hộp thoại báo có phiên bản mới -->
+<div id="updateModal" class="modal-backdrop hidden">
+  <div class="modal-box">
+    <div class="modal-title">Có phiên bản mới!</div>
+    <div class="modal-desc" id="updateModalDesc">Đã có bản cập nhật mới.</div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeUpdateModal()">Để sau</button>
+      <button class="btn btn-primary" onclick="downloadNewVersion()">Tải APK mới</button>
+    </div>
+  </div>
+</div>
+
 <script>
+  // === CẤU HÌNH CẬP NHẬT ONLINE ===
+  const APP_VERSION = '1.0';
+  const UPDATE_JSON_URL = 'https://raw.githubusercontent.com/AndyNguyen-babychick/salary-ticker-app/main/version.json';
+  let latestDownloadUrl = '';
+
   const STORAGE_KEY = 'salary_ticker_v4';
   let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
     monthlySalary: 0,
     baseBalance: 0,
     totalSalaryEarned: 0,
-    // Các ngăn tích lũy dồn tầng (Giây -> Phút -> Giờ -> Ngày -> Tháng -> Năm)
     bSecCount: 0, bSecMoney: 0,
     bMinCount: 0, bMinMoney: 0,
     bHourCount: 0, bHourMoney: 0,
@@ -191,6 +238,11 @@
   function formatFullDateTime(d = new Date()) {
     const pad = n => String(n).padStart(2,'0');
     return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function formatDateHourMin(d = new Date()) {
+    const pad = n => String(n).padStart(2,'0');
+    return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} - ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   function getDaysInCurrentMonth() {
@@ -335,21 +387,62 @@
     closeDay('Chốt thủ công');
   }
 
-  // Xóa trực tiếp 1 mục lịch sử chốt sổ (không dùng confirm() để tránh WebView Android chặn)
   function deleteHistoryItem(index) {
     state.history.splice(index, 1);
     saveState();
     renderHistory();
   }
 
-  // Xóa sạch toàn bộ lịch sử chốt sổ
-  function clearAllHistory() {
+  // Hộp thoại xác nhận Xóa tất cả
+  function openConfirmClearAll() {
+    if (!state.history.length) return;
+    document.getElementById('confirmModal').classList.remove('hidden');
+  }
+
+  function closeConfirmModal() {
+    document.getElementById('confirmModal').classList.add('hidden');
+  }
+
+  function confirmClearAll() {
     state.history = [];
     saveState();
     renderHistory();
+    closeConfirmModal();
   }
 
-  // Dồn tầng: đủ 60s -> Phút, đủ 60p -> Giờ, đủ 24h -> Ngày, đủ ngày/tháng -> Tháng, đủ 12 tháng -> Năm
+  // Kiểm tra cập nhật online
+  async function checkForUpdate(manual = false) {
+    const statusEl = document.getElementById('updateStatus');
+    if (manual) statusEl.innerText = 'Đang kiểm tra phiên bản mới...';
+    try {
+      const res = await fetch(UPDATE_JSON_URL + '?t=' + Date.now());
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (data.version && data.version !== APP_VERSION) {
+        latestDownloadUrl = data.url || '';
+        document.getElementById('updateModalDesc').innerText =
+          `Phiên bản mới: ${data.version}\n${data.note || 'Bấm Tải APK mới để cập nhật.'}`;
+        document.getElementById('updateModal').classList.remove('hidden');
+        statusEl.innerText = `Có bản mới: ${data.version}`;
+      } else {
+        statusEl.innerText = `Bạn đang dùng bản mới nhất (${APP_VERSION}).`;
+      }
+    } catch (e) {
+      statusEl.innerText = manual
+        ? 'Không kiểm tra được (cần mạng hoặc repo đang ở chế độ Private).'
+        : 'Chế độ offline.';
+    }
+  }
+
+  function closeUpdateModal() {
+    document.getElementById('updateModal').classList.add('hidden');
+  }
+
+  function downloadNewVersion() {
+    if (latestDownloadUrl) window.location.href = latestDownloadUrl;
+    closeUpdateModal();
+  }
+
   function rollUpBuckets() {
     const daysInMonth = getDaysInCurrentMonth();
 
@@ -454,8 +547,8 @@
     const totalOut = state.todayTx.filter(t => t.type === 'out').reduce((s, t) => s + t.amount, 0);
     document.getElementById('todaySummary').innerText =
       `Hôm nay: +${totalIn.toLocaleString('vi-VN')} đ | -${totalOut.toLocaleString('vi-VN')} đ`;
+    document.getElementById('liveClock').innerText = formatDateHourMin(new Date());
 
-    // Cập nhật từng bậc dồn tầng
     document.getElementById('subSec').innerText = `${Math.floor(state.bSecCount || 0)} / 60 giây`;
     document.getElementById('valSec').innerText = formatVND(state.bSecMoney || 0);
 
@@ -514,6 +607,7 @@
   }
 
   // Khởi tạo ban đầu
+  document.getElementById('appVerLabel').innerText = APP_VERSION;
   if (state.monthlySalary > 0) {
     document.getElementById('salaryInput').value = state.monthlySalary;
     previewProrate();
@@ -522,6 +616,7 @@
   catchUpEarnings();
   updateUI();
   renderHistory();
+  checkForUpdate(false);
 
   // Cập nhật mỗi 1 giây
   setInterval(() => {
