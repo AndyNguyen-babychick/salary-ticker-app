@@ -29,10 +29,11 @@
   .money-big { font-size: 32px; font-weight: 800; color: var(--accent); text-align: center; margin: 12px 0; font-variant-numeric: tabular-nums; word-break: break-all; }
   .rate-info { text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
   .prorate-box { background: #0f172a; border-left: 3px solid var(--warn); padding: 10px 12px; border-radius: 8px; font-size: 13px; color: #fde68a; margin-bottom: 12px; line-height: 1.5; }
-  .stat-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #334155; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .stat-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px dashed #334155; font-size: 14px; font-variant-numeric: tabular-nums; }
   .stat-row:last-child { border-bottom: none; }
   .stat-label { color: #cbd5e1; }
-  .stat-val { color: var(--accent); font-weight: 700; }
+  .stat-sub { font-size: 11px; color: #64748b; display: block; }
+  .stat-val { color: var(--accent); font-weight: 700; text-align: right; }
   .btn { width: 100%; padding: 12px; border: none; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; color: #fff; }
   .btn-primary { background: var(--accent); }
   .btn-warn { background: var(--warn); color: #0f172a; }
@@ -58,7 +59,6 @@
 <div class="container">
   <!-- TAB CHÍNH -->
   <div id="tab-main">
-    <!-- Banner nhắc mùng 1 đầu tháng (hoặc chưa cập nhật lương tháng này) -->
     <div id="monthBanner" class="banner-month hidden">
       <div class="banner-title">! CẬP NHẬT LƯƠNG THÁNG MỚI</div>
       <div style="font-size:13px; color:#fef3c7; margin-bottom:10px;">
@@ -74,24 +74,50 @@
       <div class="rate-info" id="todaySummary">Hôm nay: +0 đ | -0 đ</div>
     </div>
 
-    <!-- Bộ đếm đã kiếm được sau n phút / giờ / ngày / tháng -->
+    <!-- Bộ đếm dồn tầng & reset về 0 -->
     <div class="card">
-      <label style="color:#f8fafc; font-weight:700; margin-bottom:10px;">Đã kiếm được (tính theo lương):</label>
+      <label style="color:#f8fafc; font-weight:700; margin-bottom:6px;">Tích lũy theo bậc (đủ sẽ dồn lên &amp; reset về 0):</label>
       <div class="stat-row">
-        <span class="stat-label" id="lblMin">Sau 0 phút:</span>
-        <span class="stat-val" id="valMin">+0,00 đ</span>
+        <div>
+          <span class="stat-label">Giây</span>
+          <span class="stat-sub" id="subSec">0 / 60 giây</span>
+        </div>
+        <span class="stat-val" id="valSec">0,00 đ</span>
       </div>
       <div class="stat-row">
-        <span class="stat-label" id="lblHour">Sau 0 giờ:</span>
-        <span class="stat-val" id="valHour">+0,00 đ</span>
+        <div>
+          <span class="stat-label">Phút</span>
+          <span class="stat-sub" id="subMin">0 / 60 phút</span>
+        </div>
+        <span class="stat-val" id="valMin">0,00 đ</span>
       </div>
       <div class="stat-row">
-        <span class="stat-label" id="lblDay">Sau 0 ngày:</span>
-        <span class="stat-val" id="valDay">+0,00 đ</span>
+        <div>
+          <span class="stat-label">Giờ</span>
+          <span class="stat-sub" id="subHour">0 / 24 giờ</span>
+        </div>
+        <span class="stat-val" id="valHour">0,00 đ</span>
       </div>
       <div class="stat-row">
-        <span class="stat-label" id="lblMonth">Sau 0 tháng:</span>
-        <span class="stat-val" id="valMonth">+0,00 đ</span>
+        <div>
+          <span class="stat-label">Ngày</span>
+          <span class="stat-sub" id="subDay">0 / 31 ngày</span>
+        </div>
+        <span class="stat-val" id="valDay">0,00 đ</span>
+      </div>
+      <div class="stat-row">
+        <div>
+          <span class="stat-label">Tháng</span>
+          <span class="stat-sub" id="subMonth">0 / 12 tháng</span>
+        </div>
+        <span class="stat-val" id="valMonth">0,00 đ</span>
+      </div>
+      <div class="stat-row">
+        <div>
+          <span class="stat-label">Năm</span>
+          <span class="stat-sub" id="subYear">0 năm tích lũy</span>
+        </div>
+        <span class="stat-val" id="valYear">0,00 đ</span>
       </div>
     </div>
 
@@ -133,11 +159,18 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'salary_ticker_v3';
+  const STORAGE_KEY = 'salary_ticker_v4';
   let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
     monthlySalary: 0,
     baseBalance: 0,
     totalSalaryEarned: 0,
+    // Các ngăn tích lũy dồn tầng (Giây -> Phút -> Giờ -> Ngày -> Tháng -> Năm)
+    bSecCount: 0, bSecMoney: 0,
+    bMinCount: 0, bMinMoney: 0,
+    bHourCount: 0, bHourMoney: 0,
+    bDayCount: 0, bDayMoney: 0,
+    bMonthCount: 0, bMonthMoney: 0,
+    bYearCount: 0, bYearMoney: 0,
     startTime: Date.now(),
     lastTickTime: Date.now(),
     todayKey: getTodayKey(),
@@ -167,11 +200,9 @@
 
   function getPerSecondRate(salary = state.monthlySalary) {
     if (!salary || salary <= 0) return 0;
-    const days = getDaysInCurrentMonth();
-    return salary / days / 24 / 60 / 60;
+    return salary / getDaysInCurrentMonth() / 24 / 60 / 60;
   }
 
-  // Tính số giây còn lại từ hiện tại đến hết ngày cuối tháng
   function getRemainingSecondsInMonth(now = new Date()) {
     const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
     return Math.max(0, (endOfMonth.getTime() - now.getTime()) / 1000);
@@ -202,7 +233,7 @@
 
     box.classList.remove('hidden');
     if (passedDays === 0) {
-      box.innerHTML = `Hôm nay là ngày <b>1/${now.getMonth()+1}</b>. Bạn sẽ nhận trọn vẹn gần đủ <b>${formatVND(remMoney)}</b> trong tháng này.`;
+      box.innerHTML = `Hôm nay là ngày <b>1/${now.getMonth()+1}</b>. Bạn sẽ nhận trọn vẹn <b>${formatVND(remMoney)}</b> trong tháng này.`;
     } else {
       box.innerHTML = `Cân đối theo ngày <b>${now.getDate()}/${now.getMonth()+1}</b> (tháng ${daysInMonth} ngày):<br>` +
         `• Đã qua ${passedDays} ngày → cấn trừ: <b>-${formatVND(deductedMoney)}</b><br>` +
@@ -214,7 +245,6 @@
     const now = new Date();
     const currentMonthKey = getMonthKey(now);
     const banner = document.getElementById('monthBanner');
-    // Hiện banner nếu tháng này chưa cập nhật lương
     if (state.lastUpdatedMonth !== currentMonthKey) {
       banner.classList.remove('hidden');
       document.getElementById('bannerDayText').innerText = `${now.getDate()}/${now.getMonth()+1}`;
@@ -229,11 +259,6 @@
   function applyMonthlySalary(val) {
     catchUpEarnings();
     const now = new Date();
-    const daysInMonth = getDaysInCurrentMonth();
-    const remSec = getRemainingSecondsInMonth(now);
-    const remMoney = remSec * getPerSecondRate(val);
-    const passedDays = now.getDate() - 1;
-
     state.monthlySalary = val;
     state.lastUpdatedMonth = getMonthKey(now);
     if (!state.startTime) state.startTime = now.getTime();
@@ -244,10 +269,6 @@
     saveState();
     previewProrate();
     updateUI();
-
-    if (passedDays > 0) {
-      alert(`Đã cập nhật lương ${val.toLocaleString('vi-VN')} đ/tháng.\nVì hôm nay là ngày ${now.getDate()}/${now.getMonth()+1} (đã qua ${passedDays} ngày/${daysInMonth} ngày), số tiền còn lại sẽ nhảy đến cuối tháng là ~${formatVND(remMoney)}.`);
-    }
   }
 
   function confirmMonthlySalary() {
@@ -270,11 +291,8 @@
     const note = document.getElementById(noteId).value.trim() || (type === 'in' ? 'Thu nhập khác' : 'Rút tiền');
     if (isNaN(amt) || amt <= 0) return;
 
-    if (type === 'in') {
-      state.baseBalance += amt;
-    } else {
-      state.baseBalance -= amt;
-    }
+    if (type === 'in') state.baseBalance += amt;
+    else state.baseBalance -= amt;
 
     state.todayTx.push({
       type,
@@ -317,19 +335,79 @@
     closeDay('Chốt thủ công');
   }
 
+  // Xóa trực tiếp 1 mục lịch sử chốt sổ (không dùng confirm() để tránh WebView Android chặn)
   function deleteHistoryItem(index) {
-    if (!confirm('Bạn có chắc muốn xóa mục lịch sử này?')) return;
     state.history.splice(index, 1);
     saveState();
     renderHistory();
   }
 
+  // Xóa sạch toàn bộ lịch sử chốt sổ
   function clearAllHistory() {
-    if (!state.history.length) return;
-    if (!confirm('Bạn có chắc muốn xóa TOÀN BỘ lịch sử chốt sổ?')) return;
     state.history = [];
     saveState();
     renderHistory();
+  }
+
+  // Dồn tầng: đủ 60s -> Phút, đủ 60p -> Giờ, đủ 24h -> Ngày, đủ ngày/tháng -> Tháng, đủ 12 tháng -> Năm
+  function rollUpBuckets() {
+    const daysInMonth = getDaysInCurrentMonth();
+
+    if (state.bSecCount >= 60) {
+      const carry = Math.floor(state.bSecCount / 60);
+      const frac = state.bSecCount - carry * 60;
+      const avgPerSec = state.bSecMoney / state.bSecCount;
+      const movedMoney = avgPerSec * carry * 60;
+
+      state.bMinCount += carry;
+      state.bMinMoney += movedMoney;
+      state.bSecCount = frac;
+      state.bSecMoney = Math.max(0, state.bSecMoney - movedMoney);
+    }
+
+    if (state.bMinCount >= 60) {
+      const carry = Math.floor(state.bMinCount / 60);
+      const avgPerMin = state.bMinMoney / state.bMinCount;
+      const movedMoney = avgPerMin * carry * 60;
+
+      state.bHourCount += carry;
+      state.bHourMoney += movedMoney;
+      state.bMinCount %= 60;
+      state.bMinMoney = Math.max(0, state.bMinMoney - movedMoney);
+    }
+
+    if (state.bHourCount >= 24) {
+      const carry = Math.floor(state.bHourCount / 24);
+      const avgPerHour = state.bHourMoney / state.bHourCount;
+      const movedMoney = avgPerHour * carry * 24;
+
+      state.bDayCount += carry;
+      state.bDayMoney += movedMoney;
+      state.bHourCount %= 24;
+      state.bHourMoney = Math.max(0, state.bHourMoney - movedMoney);
+    }
+
+    if (state.bDayCount >= daysInMonth) {
+      const carry = Math.floor(state.bDayCount / daysInMonth);
+      const avgPerDay = state.bDayMoney / state.bDayCount;
+      const movedMoney = avgPerDay * carry * daysInMonth;
+
+      state.bMonthCount += carry;
+      state.bMonthMoney += movedMoney;
+      state.bDayCount %= daysInMonth;
+      state.bDayMoney = Math.max(0, state.bDayMoney - movedMoney);
+    }
+
+    if (state.bMonthCount >= 12) {
+      const carry = Math.floor(state.bMonthCount / 12);
+      const avgPerMonth = state.bMonthMoney / state.bMonthCount;
+      const movedMoney = avgPerMonth * carry * 12;
+
+      state.bYearCount += carry;
+      state.bYearMoney += movedMoney;
+      state.bMonthCount %= 12;
+      state.bMonthMoney = Math.max(0, state.bMonthMoney - movedMoney);
+    }
   }
 
   function catchUpEarnings() {
@@ -341,6 +419,13 @@
     state.baseBalance += earned;
     state.todayEarnedSalary += earned;
     state.totalSalaryEarned = (state.totalSalaryEarned || 0) + earned;
+
+    if (rate > 0) {
+      state.bSecCount = (state.bSecCount || 0) + elapsedSec;
+      state.bSecMoney = (state.bSecMoney || 0) + earned;
+      rollUpBuckets();
+    }
+
     state.lastTickTime = now;
   }
 
@@ -370,22 +455,24 @@
     document.getElementById('todaySummary').innerText =
       `Hôm nay: +${totalIn.toLocaleString('vi-VN')} đ | -${totalOut.toLocaleString('vi-VN')} đ`;
 
-    const totalSec = Math.max(0, (Date.now() - (state.startTime || Date.now())) / 1000);
-    const nMin = Math.floor(totalSec / 60);
-    const nHour = Math.floor(totalSec / 3600);
-    const nDay = Math.floor(totalSec / 86400);
-    const nMonth = Math.floor(nDay / daysInMonth);
+    // Cập nhật từng bậc dồn tầng
+    document.getElementById('subSec').innerText = `${Math.floor(state.bSecCount || 0)} / 60 giây`;
+    document.getElementById('valSec').innerText = formatVND(state.bSecMoney || 0);
 
-    document.getElementById('lblMin').innerText = `Sau ${nMin.toLocaleString('vi-VN')} phút:`;
-    document.getElementById('lblHour').innerText = `Sau ${nHour.toLocaleString('vi-VN')} giờ:`;
-    document.getElementById('lblDay').innerText = `Sau ${nDay.toLocaleString('vi-VN')} ngày:`;
-    document.getElementById('lblMonth').innerText = `Sau ${nMonth.toLocaleString('vi-VN')} tháng:`;
+    document.getElementById('subMin').innerText = `${state.bMinCount || 0} / 60 phút`;
+    document.getElementById('valMin').innerText = formatVND(state.bMinMoney || 0);
 
-    const earnedText = '+' + formatVND(state.totalSalaryEarned || 0);
-    document.getElementById('valMin').innerText = earnedText;
-    document.getElementById('valHour').innerText = earnedText;
-    document.getElementById('valDay').innerText = earnedText;
-    document.getElementById('valMonth').innerText = earnedText;
+    document.getElementById('subHour').innerText = `${state.bHourCount || 0} / 24 giờ`;
+    document.getElementById('valHour').innerText = formatVND(state.bHourMoney || 0);
+
+    document.getElementById('subDay').innerText = `${state.bDayCount || 0} / ${daysInMonth} ngày`;
+    document.getElementById('valDay').innerText = formatVND(state.bDayMoney || 0);
+
+    document.getElementById('subMonth').innerText = `${state.bMonthCount || 0} / 12 tháng`;
+    document.getElementById('valMonth').innerText = formatVND(state.bMonthMoney || 0);
+
+    document.getElementById('subYear').innerText = `${state.bYearCount || 0} năm tích lũy`;
+    document.getElementById('valYear').innerText = formatVND(state.bYearMoney || 0);
   }
 
   function renderHistory() {
