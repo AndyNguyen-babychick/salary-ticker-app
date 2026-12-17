@@ -28,6 +28,7 @@
   input:focus { border-color: var(--accent); }
   .money-big { font-size: 32px; font-weight: 800; color: var(--accent); text-align: center; margin: 12px 0; font-variant-numeric: tabular-nums; word-break: break-all; }
   .rate-info { text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .prorate-box { background: #0f172a; border-left: 3px solid var(--warn); padding: 10px 12px; border-radius: 8px; font-size: 13px; color: #fde68a; margin-bottom: 12px; line-height: 1.5; }
   .stat-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #334155; font-size: 14px; font-variant-numeric: tabular-nums; }
   .stat-row:last-child { border-bottom: none; }
   .stat-label { color: #cbd5e1; }
@@ -36,9 +37,11 @@
   .btn-primary { background: var(--accent); }
   .btn-warn { background: var(--warn); color: #0f172a; }
   .btn-danger { background: var(--danger); }
+  .btn-sm { width: auto; padding: 6px 10px; font-size: 12px; border-radius: 8px; }
   .hidden { display: none; }
   .history-item { background: #0f172a; border-radius: 10px; padding: 12px; margin-bottom: 10px; border-left: 4px solid var(--accent); }
-  .history-date { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .history-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
+  .history-date { font-size: 12px; color: var(--muted); }
   .history-val { font-size: 18px; font-weight: 700; color: var(--accent); }
   .tx-list { font-size: 13px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #334155; }
   .tx-in { color: #34d399; }
@@ -55,11 +58,11 @@
 <div class="container">
   <!-- TAB CHÍNH -->
   <div id="tab-main">
-    <!-- Banner nhắc mùng 1 đầu tháng -->
+    <!-- Banner nhắc mùng 1 đầu tháng (hoặc chưa cập nhật lương tháng này) -->
     <div id="monthBanner" class="banner-month hidden">
-      <div class="banner-title">! MÙNG 1 ĐẦU THÁNG RỒI</div>
+      <div class="banner-title">! CẬP NHẬT LƯƠNG THÁNG MỚI</div>
       <div style="font-size:13px; color:#fef3c7; margin-bottom:10px;">
-        Vui lòng cập nhật lại tiền lương tháng mới (hoặc xác nhận giữ nguyên).
+        Hôm nay là ngày <b id="bannerDayText">1</b>. Nếu nhập trễ, app sẽ tự cấn trừ những ngày đã trôi qua.
       </div>
       <input type="number" id="bannerSalaryInput" placeholder="Nhập lương tháng mới...">
       <button class="btn btn-warn" onclick="confirmMonthlySalary()">Cập nhật lương tháng mới</button>
@@ -108,7 +111,8 @@
 
     <div class="card">
       <label>Cài đặt tiền lương tháng (VNĐ):</label>
-      <input type="number" id="salaryInput" placeholder="Ví dụ: 15000000">
+      <input type="number" id="salaryInput" placeholder="Ví dụ: 10000000" oninput="previewProrate()">
+      <div id="prorateInfo" class="prorate-box hidden"></div>
       <button class="btn btn-primary" onclick="saveSalary()">Bắt đầu / Cập nhật lương</button>
     </div>
   </div>
@@ -116,9 +120,12 @@
   <!-- TAB LỊCH SỬ -->
   <div id="tab-history" class="hidden">
     <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <h3 style="margin:0;">Tổng kết cuối ngày</h3>
-        <button class="btn btn-primary" style="width:auto; padding:6px 12px; font-size:12px;" onclick="closeDayManual()">Chốt sổ ngay</button>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:12px; flex-wrap:wrap;">
+        <h3 style="margin:0; font-size:17px;">Tổng kết cuối ngày</h3>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-primary btn-sm" onclick="closeDayManual()">Chốt sổ ngay</button>
+          <button class="btn btn-danger btn-sm" onclick="clearAllHistory()">Xóa tất cả</button>
+        </div>
       </div>
       <div id="historyList">Chưa có dữ liệu lưu trữ.</div>
     </div>
@@ -126,7 +133,7 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'salary_ticker_v2';
+  const STORAGE_KEY = 'salary_ticker_v3';
   let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
     monthlySalary: 0,
     baseBalance: 0,
@@ -134,7 +141,7 @@
     startTime: Date.now(),
     lastTickTime: Date.now(),
     todayKey: getTodayKey(),
-    lastUpdatedMonth: getMonthKey(),
+    lastUpdatedMonth: '',
     todayEarnedSalary: 0,
     todayTx: [],
     history: []
@@ -158,10 +165,16 @@
     return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   }
 
-  function getPerSecondRate() {
-    if (!state.monthlySalary || state.monthlySalary <= 0) return 0;
+  function getPerSecondRate(salary = state.monthlySalary) {
+    if (!salary || salary <= 0) return 0;
     const days = getDaysInCurrentMonth();
-    return state.monthlySalary / days / 24 / 60 / 60;
+    return salary / days / 24 / 60 / 60;
+  }
+
+  // Tính số giây còn lại từ hiện tại đến hết ngày cuối tháng
+  function getRemainingSecondsInMonth(now = new Date()) {
+    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+    return Math.max(0, (endOfMonth.getTime() - now.getTime()) / 1000);
   }
 
   function formatVND(num) {
@@ -172,41 +185,81 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }
 
+  function previewProrate() {
+    const val = parseFloat(document.getElementById('salaryInput').value);
+    const box = document.getElementById('prorateInfo');
+    if (isNaN(val) || val <= 0) {
+      box.classList.add('hidden');
+      return;
+    }
+    const now = new Date();
+    const daysInMonth = getDaysInCurrentMonth();
+    const rate = getPerSecondRate(val);
+    const remSec = getRemainingSecondsInMonth(now);
+    const remMoney = remSec * rate;
+    const passedDays = now.getDate() - 1;
+    const deductedMoney = Math.max(0, val - remMoney);
+
+    box.classList.remove('hidden');
+    if (passedDays === 0) {
+      box.innerHTML = `Hôm nay là ngày <b>1/${now.getMonth()+1}</b>. Bạn sẽ nhận trọn vẹn gần đủ <b>${formatVND(remMoney)}</b> trong tháng này.`;
+    } else {
+      box.innerHTML = `Cân đối theo ngày <b>${now.getDate()}/${now.getMonth()+1}</b> (tháng ${daysInMonth} ngày):<br>` +
+        `• Đã qua ${passedDays} ngày → cấn trừ: <b>-${formatVND(deductedMoney)}</b><br>` +
+        `• Còn lại cuối tháng sẽ nhận: <b>${formatVND(remMoney)}</b>`;
+    }
+  }
+
   function checkMonthlyPrompt() {
     const now = new Date();
     const currentMonthKey = getMonthKey(now);
     const banner = document.getElementById('monthBanner');
-    // Hiện banner nếu là ngày 1 đầu tháng và chưa cập nhật trong tháng này
-    if (now.getDate() === 1 && state.lastUpdatedMonth !== currentMonthKey) {
+    // Hiện banner nếu tháng này chưa cập nhật lương
+    if (state.lastUpdatedMonth !== currentMonthKey) {
       banner.classList.remove('hidden');
-      document.getElementById('bannerSalaryInput').value = state.monthlySalary || '';
+      document.getElementById('bannerDayText').innerText = `${now.getDate()}/${now.getMonth()+1}`;
+      if (!document.getElementById('bannerSalaryInput').value && state.monthlySalary > 0) {
+        document.getElementById('bannerSalaryInput').value = state.monthlySalary;
+      }
     } else {
       banner.classList.add('hidden');
+    }
+  }
+
+  function applyMonthlySalary(val) {
+    catchUpEarnings();
+    const now = new Date();
+    const daysInMonth = getDaysInCurrentMonth();
+    const remSec = getRemainingSecondsInMonth(now);
+    const remMoney = remSec * getPerSecondRate(val);
+    const passedDays = now.getDate() - 1;
+
+    state.monthlySalary = val;
+    state.lastUpdatedMonth = getMonthKey(now);
+    if (!state.startTime) state.startTime = now.getTime();
+    state.lastTickTime = now.getTime();
+
+    document.getElementById('salaryInput').value = val;
+    document.getElementById('monthBanner').classList.add('hidden');
+    saveState();
+    previewProrate();
+    updateUI();
+
+    if (passedDays > 0) {
+      alert(`Đã cập nhật lương ${val.toLocaleString('vi-VN')} đ/tháng.\nVì hôm nay là ngày ${now.getDate()}/${now.getMonth()+1} (đã qua ${passedDays} ngày/${daysInMonth} ngày), số tiền còn lại sẽ nhảy đến cuối tháng là ~${formatVND(remMoney)}.`);
     }
   }
 
   function confirmMonthlySalary() {
     const val = parseFloat(document.getElementById('bannerSalaryInput').value);
     if (isNaN(val) || val < 0) return;
-    catchUpEarnings();
-    state.monthlySalary = val;
-    state.lastUpdatedMonth = getMonthKey();
-    document.getElementById('salaryInput').value = val;
-    document.getElementById('monthBanner').classList.add('hidden');
-    saveState();
-    updateUI();
+    applyMonthlySalary(val);
   }
 
   function saveSalary() {
     const val = parseFloat(document.getElementById('salaryInput').value);
     if (isNaN(val) || val < 0) return;
-    catchUpEarnings();
-    if (!state.startTime) state.startTime = Date.now();
-    state.monthlySalary = val;
-    state.lastUpdatedMonth = getMonthKey();
-    document.getElementById('monthBanner').classList.add('hidden');
-    saveState();
-    updateUI();
+    applyMonthlySalary(val);
   }
 
   function addTransaction(type) {
@@ -264,6 +317,21 @@
     closeDay('Chốt thủ công');
   }
 
+  function deleteHistoryItem(index) {
+    if (!confirm('Bạn có chắc muốn xóa mục lịch sử này?')) return;
+    state.history.splice(index, 1);
+    saveState();
+    renderHistory();
+  }
+
+  function clearAllHistory() {
+    if (!state.history.length) return;
+    if (!confirm('Bạn có chắc muốn xóa TOÀN BỘ lịch sử chốt sổ?')) return;
+    state.history = [];
+    saveState();
+    renderHistory();
+  }
+
   function catchUpEarnings() {
     const now = Date.now();
     const elapsedSec = Math.max(0, (now - state.lastTickTime) / 1000);
@@ -302,7 +370,6 @@
     document.getElementById('todaySummary').innerText =
       `Hôm nay: +${totalIn.toLocaleString('vi-VN')} đ | -${totalOut.toLocaleString('vi-VN')} đ`;
 
-    // Tính số phút, giờ, ngày, tháng đã trôi qua
     const totalSec = Math.max(0, (Date.now() - (state.startTime || Date.now())) / 1000);
     const nMin = Math.floor(totalSec / 60);
     const nHour = Math.floor(totalSec / 3600);
@@ -327,9 +394,12 @@
       box.innerHTML = '<div style="color:#94a3b8; font-size:14px;">Chưa có dữ liệu lưu trữ.</div>';
       return;
     }
-    box.innerHTML = state.history.map(item => `
+    box.innerHTML = state.history.map((item, idx) => `
       <div class="history-item">
-        <div class="history-date">${item.timestamp} (${item.label})</div>
+        <div class="history-header">
+          <div class="history-date">${item.timestamp} (${item.label})</div>
+          <button class="btn btn-danger btn-sm" style="padding:4px 8px; font-size:11px;" onclick="deleteHistoryItem(${idx})">Xóa</button>
+        </div>
         <div class="history-val">Tổng kết: ${formatVND(item.netToday)}</div>
         <div style="font-size:13px; color:#cbd5e1; margin-top:4px;">
           Lương nhảy số: ${formatVND(item.salaryEarned)}
@@ -359,6 +429,7 @@
   // Khởi tạo ban đầu
   if (state.monthlySalary > 0) {
     document.getElementById('salaryInput').value = state.monthlySalary;
+    previewProrate();
   }
   checkMonthlyPrompt();
   catchUpEarnings();
