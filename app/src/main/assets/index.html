@@ -49,13 +49,12 @@
   .tx-list { font-size: 13px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #334155; }
   .tx-in { color: #34d399; }
   .tx-out { color: #f87171; }
-  /* Modal xác nhận */
+  /* Modal xác nhận dùng chung */
   .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 100; }
   .modal-box { background: var(--card); border: 1px solid #334155; border-radius: 16px; padding: 20px; width: 100%; max-width: 340px; text-align: center; }
   .modal-title { font-size: 17px; font-weight: 700; margin-bottom: 8px; color: #f8fafc; }
-  .modal-desc { font-size: 14px; color: #cbd5e1; margin-bottom: 18px; line-height: 1.5; }
+  .modal-desc { font-size: 14px; color: #cbd5e1; margin-bottom: 18px; line-height: 1.5; white-space: pre-line; }
   .modal-actions { display: flex; gap: 10px; }
-  .update-status { font-size: 12px; color: var(--muted); text-align: center; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -68,13 +67,14 @@
 <div class="container">
   <!-- TAB CHÍNH -->
   <div id="tab-main">
+    <!-- Nhắc nhở cập nhật lương mỗi ngày đầu tiên của tháng -->
     <div id="monthBanner" class="banner-month hidden">
-      <div class="banner-title">! CẬP NHẬT LƯƠNG THÁNG MỚI</div>
+      <div class="banner-title">! NHẮC NHỞ ĐẦU THÁNG: CẬP NHẬT LƯƠNG</div>
       <div style="font-size:13px; color:#fef3c7; margin-bottom:10px;">
-        Hôm nay là ngày <b id="bannerDayText">1</b>. Nếu nhập trễ, app sẽ tự cấn trừ những ngày đã trôi qua.
+        Hôm nay là ngày <b id="bannerDayText">1</b>. Vui lòng cập nhật lương tháng mới (số tiền cũ vẫn được cộng dồn). Nếu nhập trễ, app sẽ tự cấn trừ những ngày đã trôi qua.
       </div>
       <input type="number" id="bannerSalaryInput" placeholder="Nhập lương tháng mới...">
-      <button class="btn btn-warn" onclick="confirmMonthlySalary()">Cập nhật lương tháng mới</button>
+      <button class="btn btn-warn" onclick="requestConfirmSalary('banner')">Cập nhật lương tháng mới</button>
     </div>
 
     <div class="card">
@@ -135,30 +135,21 @@
       <label>Số tiền khác (được tặng / thu nhập ngoài):</label>
       <input type="number" id="addAmount" placeholder="Số tiền cộng thêm">
       <input type="text" id="addNote" placeholder="Ghi chú (không bắt buộc)">
-      <button class="btn btn-primary" onclick="addTransaction('in')">+ Cộng trực tiếp vào gốc</button>
+      <button class="btn btn-primary" onclick="requestConfirmTx('in')">+ Cộng trực tiếp vào gốc</button>
     </div>
 
     <div class="card">
       <label>Số tiền rút ra / chi tiêu:</label>
       <input type="number" id="subAmount" placeholder="Số tiền rút ra">
       <input type="text" id="subNote" placeholder="Ghi chú (không bắt buộc)">
-      <button class="btn btn-danger" onclick="addTransaction('out')">- Trừ khỏi tiền gốc</button>
+      <button class="btn btn-danger" onclick="requestConfirmTx('out')">- Trừ khỏi tiền gốc</button>
     </div>
 
     <div class="card">
       <label>Cài đặt tiền lương tháng (VNĐ):</label>
       <input type="number" id="salaryInput" placeholder="Ví dụ: 10000000" oninput="previewProrate()">
       <div id="prorateInfo" class="prorate-box hidden"></div>
-      <button class="btn btn-primary" onclick="saveSalary()">Bắt đầu / Cập nhật lương</button>
-    </div>
-
-    <!-- Kiểm tra cập nhật online -->
-    <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-        <span style="font-size:13px; color:#cbd5e1;">Phiên bản hiện tại: <b id="appVerLabel">1.0</b></span>
-        <button class="btn btn-secondary btn-sm" onclick="checkForUpdate(true)">Kiểm tra cập nhật</button>
-      </div>
-      <div class="update-status" id="updateStatus">Chưa kiểm tra bản mới.</div>
+      <button class="btn btn-primary" onclick="requestConfirmSalary('main')">Bắt đầu / Cập nhật lương</button>
     </div>
   </div>
 
@@ -177,37 +168,22 @@
   </div>
 </div>
 
-<!-- Hộp thoại xác nhận Xóa tất cả -->
+<!-- Hộp thoại xác nhận dùng chung (Thêm tiền / Trừ tiền / Cập nhật lương / Xóa tất cả) -->
 <div id="confirmModal" class="modal-backdrop hidden">
   <div class="modal-box">
-    <div class="modal-title">Xác nhận xóa tất cả?</div>
-    <div class="modal-desc">Toàn bộ lịch sử chốt sổ sẽ bị xóa vĩnh viễn và không thể khôi phục.</div>
+    <div class="modal-title" id="confirmTitle">Xác nhận</div>
+    <div class="modal-desc" id="confirmDesc">Bạn có chắc chắn muốn thực hiện?</div>
     <div class="modal-actions">
       <button class="btn btn-secondary" onclick="closeConfirmModal()">Hủy</button>
-      <button class="btn btn-danger" onclick="confirmClearAll()">Xóa hết</button>
-    </div>
-  </div>
-</div>
-
-<!-- Hộp thoại báo có phiên bản mới -->
-<div id="updateModal" class="modal-backdrop hidden">
-  <div class="modal-box">
-    <div class="modal-title">Có phiên bản mới!</div>
-    <div class="modal-desc" id="updateModalDesc">Đã có bản cập nhật mới.</div>
-    <div class="modal-actions">
-      <button class="btn btn-secondary" onclick="closeUpdateModal()">Để sau</button>
-      <button class="btn btn-primary" onclick="downloadNewVersion()">Tải APK mới</button>
+      <button class="btn btn-primary" id="confirmOkBtn" onclick="executeConfirmedAction()">Xác nhận</button>
     </div>
   </div>
 </div>
 
 <script>
-  // === CẤU HÌNH CẬP NHẬT ONLINE ===
-  const APP_VERSION = '1.0';
-  const UPDATE_JSON_URL = 'https://raw.githubusercontent.com/AndyNguyen-babychick/salary-ticker-app/main/version.json';
-  let latestDownloadUrl = '';
-
   const STORAGE_KEY = 'salary_ticker_v4';
+  let pendingAction = null;
+
   let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
     monthlySalary: 0,
     baseBalance: 0,
@@ -268,6 +244,27 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }
 
+  // === HỆ THỐNG MODAL XÁC NHẬN DÙNG CHUNG ===
+  function showConfirm(title, desc, btnText, btnClass, actionFn) {
+    document.getElementById('confirmTitle').innerText = title;
+    document.getElementById('confirmDesc').innerText = desc;
+    const okBtn = document.getElementById('confirmOkBtn');
+    okBtn.innerText = btnText;
+    okBtn.className = `btn ${btnClass}`;
+    pendingAction = actionFn;
+    document.getElementById('confirmModal').classList.remove('hidden');
+  }
+
+  function closeConfirmModal() {
+    pendingAction = null;
+    document.getElementById('confirmModal').classList.add('hidden');
+  }
+
+  function executeConfirmedAction() {
+    if (typeof pendingAction === 'function') pendingAction();
+    closeConfirmModal();
+  }
+
   function previewProrate() {
     const val = parseFloat(document.getElementById('salaryInput').value);
     const box = document.getElementById('prorateInfo');
@@ -297,6 +294,7 @@
     const now = new Date();
     const currentMonthKey = getMonthKey(now);
     const banner = document.getElementById('monthBanner');
+    // Hiện banner nhắc nhở vào ngày 1 đầu tháng hoặc bất cứ khi nào tháng này chưa cập nhật lương
     if (state.lastUpdatedMonth !== currentMonthKey) {
       banner.classList.remove('hidden');
       document.getElementById('bannerDayText').innerText = `${now.getDate()}/${now.getMonth()+1}`;
@@ -308,7 +306,28 @@
     }
   }
 
+  function requestConfirmSalary(source) {
+    const inputId = source === 'banner' ? 'bannerSalaryInput' : 'salaryInput';
+    const val = parseFloat(document.getElementById(inputId).value);
+    if (isNaN(val) || val < 0) return;
+
+    const now = new Date();
+    const passedDays = now.getDate() - 1;
+    const isNewMonth = state.lastUpdatedMonth && state.lastUpdatedMonth !== getMonthKey(now);
+    let msg = `Cập nhật lương tháng mới: ${val.toLocaleString('vi-VN')} đ/tháng.`;
+    if (isNewMonth) {
+      msg += `\nSố tiền tích lũy từ tháng trước sẽ được giữ nguyên và cộng dồn tiếp.`;
+    }
+    if (passedDays > 0) {
+      const remMoney = getRemainingSecondsInMonth(now) * getPerSecondRate(val);
+      msg += `\n(Cân đối theo ngày ${now.getDate()}/${now.getMonth()+1}: còn lại nhận ~${formatVND(remMoney)})`;
+    }
+
+    showConfirm('Xác nhận cập nhật lương', msg, 'Đồng ý', 'btn-warn', () => applyMonthlySalary(val));
+  }
+
   function applyMonthlySalary(val) {
+    // Chốt phần tiền đã nhảy từ tháng/lúc trước vào gốc (cộng dồn liên tục)
     catchUpEarnings();
     const now = new Date();
     state.monthlySalary = val;
@@ -323,26 +342,26 @@
     updateUI();
   }
 
-  function confirmMonthlySalary() {
-    const val = parseFloat(document.getElementById('bannerSalaryInput').value);
-    if (isNaN(val) || val < 0) return;
-    applyMonthlySalary(val);
-  }
-
-  function saveSalary() {
-    const val = parseFloat(document.getElementById('salaryInput').value);
-    if (isNaN(val) || val < 0) return;
-    applyMonthlySalary(val);
-  }
-
-  function addTransaction(type) {
-    catchUpEarnings();
+  function requestConfirmTx(type) {
     const amountId = type === 'in' ? 'addAmount' : 'subAmount';
     const noteId = type === 'in' ? 'addNote' : 'subNote';
     const amt = parseFloat(document.getElementById(amountId).value);
     const note = document.getElementById(noteId).value.trim() || (type === 'in' ? 'Thu nhập khác' : 'Rút tiền');
     if (isNaN(amt) || amt <= 0) return;
 
+    const title = type === 'in' ? 'Xác nhận cộng tiền' : 'Xác nhận trừ tiền';
+    const sign = type === 'in' ? '+' : '-';
+    const desc = `${sign}${amt.toLocaleString('vi-VN')} đ\nGhi chú: ${note}`;
+    const btnText = type === 'in' ? 'Cộng ngay' : 'Trừ ngay';
+    const btnClass = type === 'in' ? 'btn-primary' : 'btn-danger';
+
+    showConfirm(title, desc, btnText, btnClass, () => {
+      addTransaction(type, amt, note, amountId, noteId);
+    });
+  }
+
+  function addTransaction(type, amt, note, amountId, noteId) {
+    catchUpEarnings();
     if (type === 'in') state.baseBalance += amt;
     else state.baseBalance -= amt;
 
@@ -368,9 +387,6 @@
     state.history.unshift({
       timestamp: formatFullDateTime(),
       label: reasonLabel,
-      salaryEarned: state.todayEarnedSalary,
-      totalIn,
-      totalOut,
       netToday,
       tx: [...state.todayTx]
     });
@@ -393,54 +409,19 @@
     renderHistory();
   }
 
-  // Hộp thoại xác nhận Xóa tất cả
   function openConfirmClearAll() {
     if (!state.history.length) return;
-    document.getElementById('confirmModal').classList.remove('hidden');
-  }
-
-  function closeConfirmModal() {
-    document.getElementById('confirmModal').classList.add('hidden');
-  }
-
-  function confirmClearAll() {
-    state.history = [];
-    saveState();
-    renderHistory();
-    closeConfirmModal();
-  }
-
-  // Kiểm tra cập nhật online
-  async function checkForUpdate(manual = false) {
-    const statusEl = document.getElementById('updateStatus');
-    if (manual) statusEl.innerText = 'Đang kiểm tra phiên bản mới...';
-    try {
-      const res = await fetch(UPDATE_JSON_URL + '?t=' + Date.now());
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
-      if (data.version && data.version !== APP_VERSION) {
-        latestDownloadUrl = data.url || '';
-        document.getElementById('updateModalDesc').innerText =
-          `Phiên bản mới: ${data.version}\n${data.note || 'Bấm Tải APK mới để cập nhật.'}`;
-        document.getElementById('updateModal').classList.remove('hidden');
-        statusEl.innerText = `Có bản mới: ${data.version}`;
-      } else {
-        statusEl.innerText = `Bạn đang dùng bản mới nhất (${APP_VERSION}).`;
+    showConfirm(
+      'Xác nhận xóa tất cả?',
+      'Toàn bộ lịch sử chốt sổ sẽ bị xóa vĩnh viễn và không thể khôi phục.',
+      'Xóa hết',
+      'btn-danger',
+      () => {
+        state.history = [];
+        saveState();
+        renderHistory();
       }
-    } catch (e) {
-      statusEl.innerText = manual
-        ? 'Không kiểm tra được (cần mạng hoặc repo đang ở chế độ Private).'
-        : 'Chế độ offline.';
-    }
-  }
-
-  function closeUpdateModal() {
-    document.getElementById('updateModal').classList.add('hidden');
-  }
-
-  function downloadNewVersion() {
-    if (latestDownloadUrl) window.location.href = latestDownloadUrl;
-    closeUpdateModal();
+    );
   }
 
   function rollUpBuckets() {
@@ -581,18 +562,15 @@
           <button class="btn btn-danger btn-sm" style="padding:4px 8px; font-size:11px;" onclick="deleteHistoryItem(${idx})">Xóa</button>
         </div>
         <div class="history-val">Tổng kết: ${formatVND(item.netToday)}</div>
-        <div style="font-size:13px; color:#cbd5e1; margin-top:4px;">
-          Lương nhảy số: ${formatVND(item.salaryEarned)}
-        </div>
-        <div class="tx-list">
-          ${item.tx.length === 0 ? '<div style="color:#64748b;">Không có khoản thu/chi phụ.</div>' :
-            item.tx.map(t => `
+        ${item.tx && item.tx.length > 0 ? `
+          <div class="tx-list">
+            ${item.tx.map(t => `
               <div class="${t.type === 'in' ? 'tx-in' : 'tx-out'}">
                 [${t.time}] ${t.type === 'in' ? '+' : '-'}${t.amount.toLocaleString('vi-VN')} đ - ${t.note}
               </div>
-            `).join('')
-          }
-        </div>
+            `).join('')}
+          </div>
+        ` : ''}
       </div>
     `).join('');
   }
@@ -607,7 +585,6 @@
   }
 
   // Khởi tạo ban đầu
-  document.getElementById('appVerLabel').innerText = APP_VERSION;
   if (state.monthlySalary > 0) {
     document.getElementById('salaryInput').value = state.monthlySalary;
     previewProrate();
@@ -616,7 +593,6 @@
   catchUpEarnings();
   updateUI();
   renderHistory();
-  checkForUpdate(false);
 
   // Cập nhật mỗi 1 giây
   setInterval(() => {
